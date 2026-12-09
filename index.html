@@ -170,7 +170,13 @@
 
       footer { margin-top: 30px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--ink-2); font-size: .88rem; }
       footer p { margin: 6px 0; max-width: 75ch; }
-      .pin { width: 26px; height: 26px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+      .mpin { width: 26px; height: 26px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); background: #177245; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; }
+      .mpin.st-closed { background: #b3271e; }
+      .mpin.st-soon { background: #9a6206; }
+      .mpin.st-longterm { background: #5b6470; }
+      .mpin.st-open { background: #177245; }
+      .mpin.sel { transform: rotate(-45deg) scale(1.3); box-shadow: 0 0 0 2px #1c2420, 0 2px 6px rgba(0,0,0,.4); }
+      .mpin.dim { opacity: .15; }
     </style>
   </head>
   <body>
@@ -217,7 +223,7 @@
           <p class="map-attrib" id="map-attrib" hidden>
             <a href="https://www.facebook.com/maps/attribution_terms" target="_blank" rel="noopener">© OpenStreetMap contributors, Map Data Legal Notices</a>
           </p>
-          <p class="map-note">All 123 centres are pinned. Tap a pin to find the centre in the list; tap a centre in the list to find it on the map.</p>
+          <p class="map-note">All 123 centres are pinned, coloured by each centre's status on the date picked above — red means closed that day. Tap a pin to find the centre in the list; tap a centre in the list to find it on the map.</p>
         </section>
 
         <section aria-label="Hawker centre list">
@@ -370,6 +376,7 @@
           return a.c.n.toLowerCase() < b.c.n.toLowerCase() ? -1 : 1;
         });
 
+        refreshPins();
         listCount.textContent = rows.length + ' of ' + all.length + ' centres';
         if (!rows.length) {
           listEl.innerHTML = '<div class="empty">No centres match — try a different search or filter.</div>';
@@ -480,9 +487,34 @@
       var places = centres.map(function (c) {
         return { label: c.n, address: c.lt ? undefined : c.a, lat: c.lat, lng: c.lng };
       });
+      // Pins are drawn by the map library from this HTML, coloured by the
+      // centre's status on the currently picked date (same colours as the
+      // legend and list badges). Without a custom marker the library paints
+      // every pin the same blue, so closed centres are invisible on the map.
+      function pinHTML(place, index, selected) {
+        var kind = statusFor(centres[index], state.date).kind;
+        var cls = 'mpin st-' + kind + (selected ? ' sel' : '');
+        if (state.filter !== 'all' && kind !== state.filter) cls += ' dim';
+        return '<div class="' + cls + '" data-idx="' + index + '"></div>';
+      }
+      // The library only re-runs pinHTML when the selection changes, so after
+      // a date or filter change the existing pin elements are recoloured in
+      // place to match.
+      function refreshPins() {
+        var pins = document.querySelectorAll('#map .mpin');
+        pins.forEach(function (el) {
+          var idx = parseInt(el.getAttribute('data-idx'), 10);
+          if (isNaN(idx) || !centres[idx]) return;
+          var kind = statusFor(centres[idx], state.date).kind;
+          el.classList.remove('st-closed', 'st-soon', 'st-longterm', 'st-open');
+          el.classList.add('st-' + kind);
+          el.classList.toggle('dim', state.filter !== 'all' && kind !== state.filter);
+        });
+      }
       try {
         mapHandle = MapHelpers.mountMap(document.getElementById('map'), {
           places: places,
+          marker: pinHTML,
           baseStyle: 'light',
           onSelectPlace: function (index) {
             if (index === null || index === undefined) { highlightRow(null, false); return; }
